@@ -36,7 +36,7 @@ Tracking issue: [#104](https://github.com/ssvlabs/SIPs/issues/104).
 
 Committee: today a round change hands round 2 to a new leader at 6s, 2s before aggregators collect. Under Gloas with the old head start, round 2 begins exactly when aggregators collect, so a single faulty leader pushes every attestation in the committee past the aggregation window. With a 3s head start, round 2 begins at 5s, 1s before aggregation. The attestation still lands late for the head vote if round 2 is needed, but it reaches aggregators in the same slot instead of the next one.
 
-Aggregator-type roles: under Gloas the aggregate is available at 6s, but with the old 8s head start round 1 runs until 10s, so the first 2s of round 1 are spent before the instance can even start. Re-pinning the head start to 6s removes that wait. Round 2 then starts at 8s instead of 10s, leaving 4s before the next slot's proposal instead of 2s.
+Aggregator-type roles: under Gloas the aggregate is available at 6s, but with the old 8s head start round 1 runs until 10s, 4s after the instance starts instead of one 2s `quickTimeout`. Re-pinning the head start to 6s removes the extra 2s. Round 2 then starts at 8s instead of 10s, leaving 4s before the next slot's proposal instead of 2s.
 
 *Design goals, in priority order:*
 
