@@ -107,18 +107,29 @@ func estimatedRound(role RunnerRole, slot Slot, elapsedInSlot time.Duration) Rou
 ```
 
 - An operator running a slot-anchored instance MUST, on entering round `r`, arm a timer that fires at `slot_start(slot) + roundExpiry(role, slot, r)`. If that instant has already passed, the timer fires immediately. The existing `UponRoundTimeout` behaviour on expiry is unchanged.
-- Per-role round caps are unchanged: 12 for committee, aggregator and aggregator-committee, 6 for sync-committee contribution.
+- Round limits are unchanged. Two separate limits apply per role:
+  - *Validation cap* `maxRound(role)`, the highest round a message may carry: 12 for committee, aggregator and aggregator-committee; 6 for sync-committee contribution.
+  - *Cutoff* `cutoffRound(role) = min(maxRound(role) + 1, CutoffRound)`, with ssv-spec `CutoffRound = 12`. An instance that reaches its cutoff stops without broadcasting a round change, so the last round it runs is `cutoffRound(role) − 1`: round 11, or round 6 for sync-committee contribution.
 - Message validation MUST check the round of every non-decided consensus message (exactly one signer) for a slot-anchored role. Let `estimated = estimatedRound(role, msg.Height, receivedAt − slot_start(msg.Height))`. The message is accepted only if `max(1, estimated − allowedRoundsInPast) ≤ msg.Round ≤ estimated + allowedRoundsInFuture`, with `allowedRoundsInPast = 2` and `allowedRoundsInFuture = 1` (unchanged). Otherwise it is IGNOREd.
 
 *Expected values (mainnet, 12s slot)*
 
 | Role | `headStart`, pre-Gloas slot | `headStart`, Gloas slot | Round 1 ends (Gloas) | Last round ends (Gloas) |
 | ---- | --------------------------: | ----------------------: | -------------------: | ----------------------: |
-| Committee | 4s | 3s | 5s | round 12: 3s + 16s + 4 × 120s = 499s |
-| Aggregator | 8s | 6s | 8s | round 12: 502s |
-| Aggregator-committee | 8s | 6s | 8s | round 12: 502s |
+| Committee | 4s | 3s | 5s | round 11: 3s + 16s + 3 × 120s = 379s |
+| Aggregator | 8s | 6s | 8s | round 11: 382s |
+| Aggregator-committee | 8s | 6s | 8s | round 11: 382s |
 | Sync-committee contribution | 8s | 6s | 8s | round 6: 18s |
 | Proposer | n/a (round-relative) | n/a (round-relative) | SIP-102 | SIP-102 |
+
+*Round caps against beacon windows* (non-normative). The caps are not changed here, but they fit the windows in which each duty's output is still useful. References are to consensus-specs at [`e321975f`](https://github.com/ethereum/consensus-specs/tree/e321975f8295d6872adfeb5d35db5202676739a0), the commit SIP-94 pins.
+
+- *Attestations and aggregates.* A block may include an attestation whose target epoch is the current or previous epoch ([`gloas/beacon-chain.md` L2342-L2344](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/beacon-chain.md#L2342-L2344)), and gossip accepts attestations and aggregates on the same rule ([`gloas/p2p-interface.md` L745-L748](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/p2p-interface.md#L745-L748), [L1244-L1247](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/p2p-interface.md#L1244-L1247)). For a duty slot that is the last of its epoch, this window is 32 slots, so the block at 384s.
+- *Reward timeliness.* The source flag needs an inclusion delay of at most 5 slots, the target flag only inclusion within the window, and the head flag a delay of exactly 1 slot ([`gloas/beacon-chain.md` L1378-L1383](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/beacon-chain.md#L1378-L1383)). A committee decision in a late round still earns the target reward.
+- *Sync-committee messages and contributions.* Gossip accepts them only in their own slot ([`altair/p2p-interface.md` L267-L269](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/altair/p2p-interface.md#L267-L269), [L366-L368](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/altair/p2p-interface.md#L366-L368)).
+- *SSV message validation.* ssv accepts committee, aggregator and aggregator-committee messages until 34 slots after their slot starts, and sync-committee contribution messages until 3 slots after.
+
+The committee and aggregator-type caps fit: their last round ends at 379s or 382s, inside the 384s worst-case inclusion window and the 34-slot validation window. The last sync-committee contribution rounds (4 to 6, from 12s on) start after the contribution's slot, when gossip no longer accepts it.
 
 Conformance cases an implementation SHOULD test: each row above for both forks; the last pre-fork slot and the first Gloas slot; a timer armed for a pre-fork slot after the fork epoch has begun, which MUST use the pre-fork head start; and round estimation at each round boundary agreeing with `roundExpiry`.
 
