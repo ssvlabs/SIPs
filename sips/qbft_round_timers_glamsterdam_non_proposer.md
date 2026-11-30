@@ -36,12 +36,12 @@ Tracking issue: [#104](https://github.com/ssvlabs/SIPs/issues/104).
 
 Committee: today a round change hands round 2 to a new leader at 6s, 2s before aggregators collect. Under Gloas with the old head start, round 2 begins exactly when aggregators collect, so a single faulty leader pushes every attestation in the committee past the aggregation window. With a 3s head start, round 2 begins at 5s, 1s before aggregation. The attestation still lands late for the head vote if round 2 is needed, but it reaches aggregators in the same slot instead of the next one.
 
-Aggregator-type roles: the old head start stays correct in shape, but it waits 2s after the value is already available. The instance cannot start before the aggregate deadline, so those 2s are pure delay. Re-pinning restores the 4s of round-2 slack before the next slot's proposal that these roles have today.
+Aggregator-type roles: under Gloas the aggregate is available at 6s, but with the old 8s head start round 1 runs until 10s, so the first 2s of round 1 are spent before the instance can even start. Re-pinning the head start to 6s removes that wait. Round 2 then starts at 8s instead of 10s, leaving 4s before the next slot's proposal instead of 2s.
 
 *Design goals, in priority order:*
 
 1. Round 1 MUST get at least one full `quickTimeout` after the role's latest normal instance start. A shorter window would force a round change on every duty whose instance starts at the deadline fallback.
-2. Round 2 MUST start no later than the next downstream deadline: before aggregation for the committee, and with the same slack before the next slot's proposal for aggregator-type roles as before Gloas.
+2. Round 2 MUST start no later than the next downstream deadline: the aggregate deadline for the committee, the next slot's proposal for aggregator-type roles.
 3. The timer MUST stay a pure function of `(role, slot, round)` and the beacon config, so that message validation can keep estimating a peer's round from the clock.
 4. No change to message formats, signing, domains, round caps or the quick, slow or threshold constants.
 
@@ -122,14 +122,13 @@ func estimatedRound(role RunnerRole, slot Slot, elapsedInSlot time.Duration) Rou
 | Sync-committee contribution | 8s | 6s | 8s | round 6: 18s |
 | Proposer | n/a (round-relative) | n/a (round-relative) | SIP-102 | SIP-102 |
 
-*Round caps against beacon windows* (non-normative). The caps are not changed here, but they fit the windows in which each duty's output is still useful. References are to consensus-specs at [`e321975f`](https://github.com/ethereum/consensus-specs/tree/e321975f8295d6872adfeb5d35db5202676739a0), the commit SIP-94 pins.
+*Round caps against beacon windows* (non-normative). References are to consensus-specs at [`e321975f`](https://github.com/ethereum/consensus-specs/tree/e321975f8295d6872adfeb5d35db5202676739a0), the commit SIP-94 pins.
 
-- *Attestations and aggregates.* A block may include an attestation whose target epoch is the current or previous epoch ([`gloas/beacon-chain.md` L2342-L2344](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/beacon-chain.md#L2342-L2344)), and gossip accepts attestations and aggregates on the same rule ([`gloas/p2p-interface.md` L745-L748](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/p2p-interface.md#L745-L748), [L1244-L1247](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/p2p-interface.md#L1244-L1247)). For a duty slot that is the last of its epoch, this window is 32 slots, closing with the block at 384s.
-- *Reward timeliness.* The source flag needs an inclusion delay of at most 5 slots, the target flag only inclusion within the window, and the head flag a delay of exactly 1 slot ([`gloas/beacon-chain.md` L1378-L1383](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/beacon-chain.md#L1378-L1383)). A committee decision in a late round still earns the target reward.
-- *Sync-committee messages and contributions.* Gossip accepts them only in their own slot ([`altair/p2p-interface.md` L267-L269](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/altair/p2p-interface.md#L267-L269), [L366-L368](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/altair/p2p-interface.md#L366-L368)).
-- *SSV message validation.* ssv accepts committee, aggregator and aggregator-committee messages until 34 slots after their slot starts, and sync-committee contribution messages until 3 slots after.
-
-The committee and aggregator-type caps fit: their last round ends at 379s or 382s, inside the 384s worst-case inclusion window and the 34-slot validation window. The last sync-committee contribution rounds (4 to 6, from 12s on) start after the contribution's slot, when gossip no longer accepts it.
+| Duty output | Still useful until | SSV validation accepts until | Last round ends | Fits |
+| ----------- | ------------------ | ---------------------------: | --------------: | ---- |
+| Attestation | end of the next epoch: ≥ 32 slots, 384s worst case ([inclusion](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/beacon-chain.md#L2342-L2344), [gossip](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/p2p-interface.md#L1244-L1247)); source reward ≤ 5 slots, head 1 slot ([flags](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/beacon-chain.md#L1378-L1383)) | 34 slots, 408s ([rule](https://github.com/ssvlabs/knowledge-base/blob/c3586e8ebd645a8ae90bb0430edbb564c24e344f/p2p/MessageValidation/Rules.md#L740)) | 379s | yes |
+| Aggregate | same window ([gossip](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/p2p-interface.md#L745-L748)) | 34 slots, 408s ([rule](https://github.com/ssvlabs/knowledge-base/blob/c3586e8ebd645a8ae90bb0430edbb564c24e344f/p2p/MessageValidation/Rules.md#L740)) | 382s | yes |
+| Sync-committee contribution | its own slot, 12s ([gossip](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/altair/p2p-interface.md#L267-L269)) | 3 slots, 36s ([rule](https://github.com/ssvlabs/knowledge-base/blob/c3586e8ebd645a8ae90bb0430edbb564c24e344f/p2p/MessageValidation/Rules.md#L740)) | 18s | rounds 4–6 run after the slot |
 
 Conformance cases an implementation SHOULD test: each row above for both forks; the last pre-fork slot and the first Gloas slot; a timer armed for a pre-fork slot after the fork epoch has begun, which MUST use the pre-fork head start; and round estimation at each round boundary agreeing with `roundExpiry`.
 
