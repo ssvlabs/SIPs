@@ -4,7 +4,7 @@
 
 **Summary**
 
-Every QBFT role except the proposer runs a slot-anchored round timer: round `r` expires at `slot_start + head_start(role) + quickTimeout × r`. The head start is one or two thirds of the slot, which were the attestation and aggregate deadlines before Glamsterdam. Glamsterdam (ePBS, [EIP-7732](https://eips.ethereum.org/EIPS/eip-7732)) moves those deadlines to 25% and 50% of the slot. If the head starts stay where they are, a committee whose round-1 leader is faulty starts round 2 at 6s, which is the new aggregate deadline, instead of 2s ahead of it.
+Every QBFT role except the proposer runs a slot-anchored round timer: round `r` expires at `slot_start + head_start(role) + quickTimeout × r`. The head start is one or two thirds of the slot, which were the attestation and aggregate deadlines before Glamsterdam. Glamsterdam (ePBS, [EIP-7732](https://eips.ethereum.org/EIPS/eip-7732)) moves those deadlines to 25% and 50% of the slot. If the head starts stay where they are, a committee whose round-1 leader is faulty starts round 2 at 6s, when aggregators build the slot's aggregates, so its attestation cannot be in them. With this SIP round 2 starts at 5s, 1s before.
 
 This SIP pins each slot-anchored role's head start to that role's beacon deadline for the slot's fork. From the Gloas fork on, the committee head start is 3s and the aggregator, sync-committee-contribution and aggregator-committee head starts are 6s. The quick timeout (2s), the quick-timeout threshold, the slow timeout and the per-role round caps are unchanged. The proposer timer is covered by SIP-102 ([#102](https://github.com/ssvlabs/SIPs/pull/102)) and is out of scope.
 
@@ -34,7 +34,15 @@ Tracking issue: [#104](https://github.com/ssvlabs/SIPs/issues/104).
 | Aggregator-type, Gloas, old head start (8s) | 10s | 12s | next slot's proposal at 12s |
 | **Aggregator-type, Gloas, this SIP (6s)** | **8s** | **10s** | next slot's proposal at 12s |
 
-Committee: today a round change hands round 2 to a new leader at 6s, 2s before aggregators collect. Under Gloas with the old head start, round 2 begins exactly when aggregators collect, so a single faulty leader pushes every attestation in the committee past the aggregation window. With a 3s head start, round 2 begins at 5s, 1s before aggregation. The attestation still lands late for the head vote if round 2 is needed, but it reaches aggregators in the same slot instead of the next one.
+Committee: aggregators build each slot's aggregates once, at the aggregate deadline, and no later aggregate covers that slot. An attestation that misses them reaches the next proposer only directly, through attestation-subnet gossip, which costs the head reward and lowers inclusion odds. Round 2 needs a round-change quorum before its proposal, then prepare, commit, post-consensus signatures and beacon gossip.
+
+| Committee | Round 2 starts | Time before aggregation |
+| --------- | -------------: | ----------------------: |
+| Pre-Gloas | 6s | 2s |
+| Gloas, old head start (4s) | 6s | 0s |
+| Gloas, this SIP (3s) | 5s | 1s |
+
+A head start earlier than 3s would give round 2 more time, but would cut round 1 below one `quickTimeout` for instances that start at the deadline fallback (goal 1).
 
 Aggregator-type roles: under Gloas the aggregate is available at 6s, but with the old 8s head start round 1 runs until 10s, 4s after the instance starts instead of one 2s `quickTimeout`. Re-pinning the head start to 6s removes the extra 2s. Round 2 then starts at 8s instead of 10s, leaving 4s before the next slot's proposal instead of 2s.
 
