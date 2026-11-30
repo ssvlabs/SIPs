@@ -1,6 +1,6 @@
 | Author | Title | Category | Status | Dependency SIP | Date |
 | ------ | ----- | -------- | ------ | -------------- | ---- |
-| Gal Rogozinski ([@GalRogozinski](https://github.com/GalRogozinski)) | Non-Proposer QBFT Round Timers for Glamsterdam | Core | draft | [SIP-6](./constant_qbft_timeout.md), ePBS Support ([#94](https://github.com/ssvlabs/SIPs/pull/94)) | 2026-10-25 |
+| Gal Rogozinski ([@GalRogozinski](https://github.com/GalRogozinski)) | Non-Proposer QBFT Round Timers for Glamsterdam | Core | draft | [SIP-6](./constant_qbft_timeout.md), ePBS Support ([#94](https://github.com/ssvlabs/SIPs/pull/94)), [SIP-17](./aggregator_committee_consensus.md) (only for aggregator-committee) | 2026-10-25 |
 
 **Summary**
 
@@ -84,13 +84,13 @@ func headStart(role RunnerRole, slot Slot) time.Duration {
 }
 ```
 
-*Round expiry* (unchanged formula, new head start)
+*Round expiry.* SIP-6 defines only the per-round timeouts; this SIP is the first to specify the slot-anchored schedule.
 
 ```go
 var (
-    quickTimeoutThreshold = Round(8)        // unchanged (SIP-6)
-    quickTimeout          = 2 * time.Second // unchanged (SIP-6) for every slot-anchored role
-    slowTimeout           = 2 * time.Minute // unchanged (SIP-6)
+    quickTimeoutThreshold = Round(8)        // SIP-6 value
+    quickTimeout          = 2 * time.Second // SIP-6 value, for every slot-anchored role
+    slowTimeout           = 2 * time.Minute // SIP-6 value
 )
 
 // roundExpiry returns the time into the slot at which round r ends for a slot-anchored role.
@@ -161,7 +161,7 @@ Conformance cases an implementation SHOULD test: each row above for both forks; 
 
 **Security Considerations**
 
-- *Consensus safety.* QBFT safety does not depend on timeout values. Round-change justification and message-validation semantics are unchanged. No impact.
+- *Consensus safety.* QBFT safety does not depend on timeout values. Round-change justification is unchanged. The message-validation rule is pinned above and matches ssv's current behaviour. No impact.
 - *Liveness.* Round 1 still ends one `quickTimeout` after the role's deadline, so an instance that starts at the deadline has the same time to decide as today: one `quickTimeout` minus its beacon-node fetch. The only change is that every round of a Gloas slot ends 1s (committee) or 2s (aggregator-type) earlier relative to slot start, which tracks the 1s and 2s earlier instance starts. An instance that starts on a block arriving before the new deadline gets a longer round 1 than its start-to-deadline gap, exactly as today.
 - *Message validation.* Round estimation moves with the head start. If one client applied the Gloas head start and another did not, their estimates for the same message would differ by up to one round: 1s against a 2s round for the committee, and exactly 2s, one full round, for aggregator-type roles. The `allowedRoundsInFuture = 1` slack absorbs the committee case and only barely absorbs the aggregator case, with no room for clock drift. A message outside the allowed spread is IGNOREd, not rejected, so a disagreement does not lower peer scores. Its cost is propagation: a node that estimates differently drops, and does not forward, messages its peers consider valid. This is why every implementation MUST select the head start by the duty's slot fork, and why ssv nodes older than v2.5.0, which keep the pre-Gloas head start after the fork, MUST be upgraded before `GLOAS_FORK_EPOCH`.
 - *Slashing.* Unchanged. Earlier round changes do not create a new way to sign two values: an instance still decides at most one value, and the slashing-protection checks before signing are untouched.
