@@ -119,7 +119,7 @@ func estimatedRound(role RunnerRole, slot Slot, elapsedInSlot time.Duration) Rou
 }
 ```
 
-- An operator running a slot-anchored instance MUST, on entering round `r`, arm a timer that fires at `slot_start(slot) + roundExpiry(role, slot, r)`. If that instant has already passed, the timer fires immediately. The existing `UponRoundTimeout` behaviour on expiry is unchanged.
+- An operator running a slot-anchored instance MUST, on entering round `r`, arm a timer that fires at `slot_start(slot) + roundExpiry(role, slot, r)`. If that instant has already passed, the timer fires immediately. The existing `UponRoundTimeout` behaviour on expiry is unchanged. The expiry instant is computed from the beacon-genesis wall clock when the timer is armed, and the remaining duration is then measured on a monotonic clock, as SIP-102 pins for the proposer, so a wall-clock step does not move a running round's expiry.
 - Round limits are unchanged. Two separate limits apply per role:
   - *Validation cap* `maxRound(role)`, the highest round a message may carry: 12 for committee, aggregator and aggregator-committee; 6 for sync-committee contribution.
   - *Cutoff* `cutoffRound(role) = min(maxRound(role) + 1, CutoffRound)`, with ssv-spec `CutoffRound = 12`. An instance that reaches its cutoff stops without broadcasting a round change, so the last round it runs is `cutoffRound(role) − 1`: round 11, or round 6 for sync-committee contribution.
