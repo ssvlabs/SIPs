@@ -12,7 +12,7 @@ Tracking issue: [#104](https://github.com/ssvlabs/SIPs/issues/104).
 
 **Rational & Design Goals**
 
-*Slot timing under Glamsterdam.* From the `gloas` consensus specs ([`specs/gloas/validator.md`](https://github.com/ethereum/consensus-specs/blob/dev/specs/gloas/validator.md)), with a 12s slot:
+*Slot timing under Glamsterdam.* From the `gloas` consensus specs ([`specs/gloas/validator.md`](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/validator.md#L43-L46), pinned at the commit SIP-94 uses), with a 12s slot:
 
 | Deadline | Pre-Gloas | Gloas | Spec constant | Roles that wait for it |
 | -------- | --------: | ----: | ------------- | ---------------------- |
@@ -57,9 +57,14 @@ Aggregator-type roles: under Gloas the aggregate is available at 6s, but with th
 
 *Definitions*
 
-- `slot_start(slot)`: wall-clock time, beacon genesis plus `slot × SECONDS_PER_SLOT`. `slot` is the QBFT message's `Height`.
+- `slot_start(slot)`: wall-clock time, beacon genesis plus `slot × SLOT_DURATION_MS` milliseconds. `slot` is the QBFT message's `Height`. Constant names are those of consensus-specs at [`e321975f`](https://github.com/ethereum/consensus-specs/tree/e321975f8295d6872adfeb5d35db5202676739a0).
 - `is_gloas(slot)`: `compute_epoch_at_slot(slot) >= GLOAS_FORK_EPOCH`. The selection below MUST use the duty's slot, never the current wall-clock slot, so a late instance for a pre-fork slot keeps pre-fork timing.
-- `interval(slot)`: `SECONDS_PER_SLOT / 4` if `is_gloas(slot)`, otherwise `SECONDS_PER_SLOT / 3`. On mainnet this is 3s or 4s. It equals the attestation and sync-message deadline of the slot's fork, and `2 × interval(slot)` equals the aggregate and contribution deadline.
+- `interval(slot)`, in integer milliseconds, truncating:
+
+  | Slot | `interval(slot)` | Mainnet | Equals |
+  | ---- | ---------------- | ------: | ------ |
+  | `is_gloas(slot)` | `SLOT_DURATION_MS × ATTESTATION_DUE_BPS_GLOAS / 10000` | 3000ms | attestation and sync-message deadline; `2 × interval(slot)` equals the `AGGREGATE_DUE_BPS_GLOAS` and `CONTRIBUTION_DUE_BPS_GLOAS` deadline |
+  | otherwise | `SLOT_DURATION_MS / 3` | 4000ms | today's pre-Gloas head start, unchanged (not derived from `ATTESTATION_DUE_BPS`, which gives 3999ms) |
 
 *Head start*
 
