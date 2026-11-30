@@ -6,7 +6,7 @@
 
 Every QBFT role except the proposer runs a slot-anchored round timer: round `r` expires at `slot_start + head_start(role) + quickTimeout × r`. The head start is one or two thirds of the slot, which were the attestation and aggregate deadlines before Glamsterdam. Glamsterdam (ePBS, [EIP-7732](https://eips.ethereum.org/EIPS/eip-7732)) moves those deadlines to 25% and 50% of the slot. If the head starts stay where they are, a committee whose round-1 leader is faulty starts round 2 at 6s, when aggregators build the slot's aggregates, so its attestation cannot be in them. With this SIP round 2 starts at 5s, 1s before.
 
-This SIP pins each slot-anchored role's head start to that role's beacon deadline for the slot's fork. From the Gloas fork on, the committee head start is 3s and the aggregator, sync-committee-contribution and aggregator-committee head starts are 6s. The quick timeout (2s), the quick-timeout threshold, the slow timeout and the per-role round caps are unchanged. The proposer timer is covered by SIP-102 ([#102](https://github.com/ssvlabs/SIPs/pull/102)) and is out of scope.
+This SIP pins each slot-anchored role's head start to that role's beacon deadline for the slot's fork. From the Gloas fork on, the committee head start is 3s and the aggregator, sync-committee-contribution and aggregator-committee (when SIP-17 is active) head starts are 6s. The quick timeout (2s), the quick-timeout threshold, the slow timeout and the per-role round caps are unchanged. The proposer timer is covered by SIP-102 ([#102](https://github.com/ssvlabs/SIPs/pull/102)) and is out of scope.
 
 Tracking issue: [#104](https://github.com/ssvlabs/SIPs/issues/104).
 
@@ -18,8 +18,8 @@ Tracking issue: [#104](https://github.com/ssvlabs/SIPs/issues/104).
 | -------- | --------: | ----: | ------------- | ---------------------- |
 | Attestation due | 4s | **3s** | `ATTESTATION_DUE_BPS_GLOAS = 2500` | committee |
 | Sync committee message due | 4s | **3s** | `SYNC_MESSAGE_DUE_BPS_GLOAS = 2500` | committee |
-| Aggregate due | 8s | **6s** | `AGGREGATE_DUE_BPS_GLOAS = 5000` | aggregator, aggregator-committee |
-| Sync contribution due | 8s | **6s** | `CONTRIBUTION_DUE_BPS_GLOAS = 5000` | sync-committee contribution, aggregator-committee |
+| Aggregate due | 8s | **6s** | `AGGREGATE_DUE_BPS_GLOAS = 5000` | aggregator, aggregator-committee (when SIP-17 is active) |
+| Sync contribution due | 8s | **6s** | `CONTRIBUTION_DUE_BPS_GLOAS = 5000` | sync-committee contribution, aggregator-committee (when SIP-17 is active) |
 
 *What the head start is for.* A slot-anchored instance does not start at a fixed time. A committee instance starts when the slot's block arrives (plus a short propagation delay), or at the attestation deadline if no block has arrived by then. An aggregator-type instance fetches its value at the aggregate deadline. So the role's deadline is the latest time its instance normally starts, and the head start gives round 1 one `quickTimeout` measured from that deadline. An instance that starts at the deadline first fetches its value from the beacon node, so its round 1 is one `quickTimeout` minus that fetch time. That property is the one this SIP keeps.
 
@@ -58,6 +58,7 @@ Aggregator-type roles: under Gloas the aggregate is available at 6s, but with th
 *Definitions*
 
 - `slot_start(slot)`: wall-clock time, beacon genesis plus `slot × SLOT_DURATION_MS` milliseconds. `slot` is the QBFT message's `Height`. Constant names are those of consensus-specs at [`e321975f`](https://github.com/ethereum/consensus-specs/tree/e321975f8295d6872adfeb5d35db5202676739a0).
+- `RoleAggregatorCommittee` exists only when [SIP-17](./aggregator_committee_consensus.md) is active, which may not be the case at `GLOAS_FORK_EPOCH` ([ssv-spec#679](https://github.com/ssvlabs/ssv-spec/pull/679)). Without SIP-17, the aggregator and sync-committee-contribution rules below cover those duties and the aggregator-committee rows do not apply.
 - `is_gloas(slot)`: `compute_epoch_at_slot(slot) >= GLOAS_FORK_EPOCH`. The selection below MUST use the duty's slot, never the current wall-clock slot, so a late instance for a pre-fork slot keeps pre-fork timing.
 - `interval(slot)`, in integer milliseconds, truncating:
 
@@ -121,7 +122,7 @@ func estimatedRound(role RunnerRole, slot Slot, elapsedInSlot time.Duration) Rou
 
 - An operator running a slot-anchored instance MUST, on entering round `r`, arm a timer that fires at `slot_start(slot) + roundExpiry(role, slot, r)`. If that instant has already passed, the timer fires immediately. The existing `UponRoundTimeout` behaviour on expiry is unchanged. The expiry instant is computed from the beacon-genesis wall clock when the timer is armed, and the remaining duration is then measured on a monotonic clock, as SIP-102 pins for the proposer, so a wall-clock step does not move a running round's expiry.
 - Round limits are unchanged. Two separate limits apply per role:
-  - *Validation cap* `maxRound(role)`, the highest round a message may carry: 12 for committee, aggregator and aggregator-committee; 6 for sync-committee contribution.
+  - *Validation cap* `maxRound(role)`, the highest round a message may carry: 12 for committee, aggregator and aggregator-committee (when SIP-17 is active); 6 for sync-committee contribution.
   - *Cutoff* `cutoffRound(role) = min(maxRound(role) + 1, CutoffRound)`, with ssv-spec `CutoffRound = 12`. An instance that reaches its cutoff stops without broadcasting a round change, so the last round it runs is `cutoffRound(role) − 1`: round 11, or round 6 for sync-committee contribution.
 - Message validation MUST check the round of every non-decided consensus message (exactly one signer) for a slot-anchored role. Let `estimated = estimatedRound(role, msg.Height, receivedAt − slot_start(msg.Height))`. The message is accepted only if `max(1, estimated − allowedRoundsInPast) ≤ msg.Round ≤ estimated + allowedRoundsInFuture`, with `allowedRoundsInPast = 2` and `allowedRoundsInFuture = 1` (unchanged). Otherwise it is IGNOREd.
 
@@ -131,7 +132,7 @@ func estimatedRound(role RunnerRole, slot Slot, elapsedInSlot time.Duration) Rou
 | ---- | --------------------------: | ----------------------: | -------------------: | ----------------------: |
 | Committee | 4s | 3s | 5s | round 11: 3s + 16s + 3 × 120s = 379s |
 | Aggregator | 8s | 6s | 8s | round 11: 382s |
-| Aggregator-committee | 8s | 6s | 8s | round 11: 382s |
+| Aggregator-committee (when SIP-17 is active) | 8s | 6s | 8s | round 11: 382s |
 | Sync-committee contribution | 8s | 6s | 8s | round 6: 18s |
 | Proposer | n/a (round-relative) | n/a (round-relative) | SIP-102 | SIP-102 |
 
