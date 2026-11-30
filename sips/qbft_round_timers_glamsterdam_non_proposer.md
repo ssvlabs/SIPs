@@ -90,9 +90,25 @@ func roundExpiry(role RunnerRole, slot Slot, r Round) time.Duration {
 }
 ```
 
+```go
+// estimatedRound returns the round an operator following this SIP is in
+// at elapsedInSlot (time since slot_start(slot)). It is the inverse of roundExpiry.
+func estimatedRound(role RunnerRole, slot Slot, elapsedInSlot time.Duration) Round {
+    sinceHeadStart := elapsedInSlot - headStart(role, slot)
+    if sinceHeadStart < 0 {
+        return 1 // before the head start every instance is still in round 1
+    }
+    quickPhase := time.Duration(quickTimeoutThreshold) * quickTimeout
+    if sinceHeadStart < quickPhase {
+        return 1 + Round(sinceHeadStart/quickTimeout)
+    }
+    return 1 + quickTimeoutThreshold + Round((sinceHeadStart-quickPhase)/slowTimeout)
+}
+```
+
 - An operator running a slot-anchored instance MUST, on entering round `r`, arm a timer that fires at `slot_start(slot) + roundExpiry(role, slot, r)`. If that instant has already passed, the timer fires immediately. The existing `UponRoundTimeout` behaviour on expiry is unchanged.
 - Per-role round caps are unchanged: 12 for committee, aggregator and aggregator-committee, 6 for sync-committee contribution.
-- Message validation MUST estimate a peer's current round for slot-anchored roles by inverting `roundExpiry` with the same `headStart(role, slot)`. The round-spread tolerances (`allowedRoundsInPast = 2`, `allowedRoundsInFuture = 1`) are unchanged.
+- Message validation MUST check the round of every non-decided consensus message (exactly one signer) for a slot-anchored role. Let `estimated = estimatedRound(role, msg.Height, receivedAt − slot_start(msg.Height))`. The message is accepted only if `max(1, estimated − allowedRoundsInPast) ≤ msg.Round ≤ estimated + allowedRoundsInFuture`, with `allowedRoundsInPast = 2` and `allowedRoundsInFuture = 1` (unchanged). Otherwise it is IGNOREd.
 
 *Expected values (mainnet, 12s slot)*
 
