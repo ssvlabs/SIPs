@@ -21,7 +21,7 @@ Tracking issue: [#104](https://github.com/ssvlabs/SIPs/issues/104).
 | Aggregate due | 8s | **6s** | `AGGREGATE_DUE_BPS_GLOAS = 5000` | aggregator, aggregator-committee |
 | Sync contribution due | 8s | **6s** | `CONTRIBUTION_DUE_BPS_GLOAS = 5000` | sync-committee contribution, aggregator-committee |
 
-*What the head start is for.* A slot-anchored instance does not start at a fixed time. A committee instance starts when the slot's block arrives (plus a short propagation delay), or at the attestation deadline if no block has arrived by then. An aggregator-type instance fetches its value at the aggregate deadline. So the role's deadline is the latest time its instance normally starts, and the head start guarantees that round 1 always gets one full `quickTimeout` after that point. That property is the one this SIP keeps.
+*What the head start is for.* A slot-anchored instance does not start at a fixed time. A committee instance starts when the slot's block arrives (plus a short propagation delay), or at the attestation deadline if no block has arrived by then. An aggregator-type instance fetches its value at the aggregate deadline. So the role's deadline is the latest time its instance normally starts, and the head start gives round 1 one `quickTimeout` measured from that deadline. An instance that starts at the deadline first fetches its value from the beacon node, so its round 1 is one `quickTimeout` minus that fetch time. That property is the one this SIP keeps.
 
 *Why the old head starts break under Gloas.* The table shows the time-into-slot at which each round ends.
 
@@ -48,7 +48,7 @@ Aggregator-type roles: under Gloas the aggregate is available at 6s, but with th
 
 *Design goals, in priority order:*
 
-1. Round 1 MUST get at least one full `quickTimeout` after the role's latest normal instance start. A shorter window would force a round change on every duty whose instance starts at the deadline fallback.
+1. Round 1 MUST end no earlier than one `quickTimeout` after the role's deadline, the latest normal instance start. An instance that starts at the deadline then has one `quickTimeout` minus its beacon-node fetch time to decide. A shorter window would force more round changes on duties whose instance starts at the deadline fallback.
 2. Round 2 MUST start no later than the next downstream deadline: the aggregate deadline for the committee, the next slot's proposal for aggregator-type roles.
 3. The timer MUST stay a pure function of `(role, slot, round)` and the beacon config, so that message validation can keep estimating a peer's round from the clock.
 4. No change to message formats, signing, domains, round caps or the quick, slow or threshold constants.
@@ -149,7 +149,7 @@ Conformance cases an implementation SHOULD test: each row above for both forks; 
 **Security Considerations**
 
 - *Consensus safety.* QBFT safety does not depend on timeout values. Round-change justification and message-validation semantics are unchanged. No impact.
-- *Liveness.* Round 1 keeps a full `quickTimeout` after the latest normal instance start, so an honest leader has the same time to decide as today. The only change is that every round of a Gloas slot ends 1s (committee) or 2s (aggregator-type) earlier relative to slot start, which tracks the 1s and 2s earlier instance starts. An instance that starts on a block arriving before the new deadline gets a longer round 1 than its start-to-deadline gap, exactly as today.
+- *Liveness.* Round 1 still ends one `quickTimeout` after the role's deadline, so an instance that starts at the deadline has the same time to decide as today: one `quickTimeout` minus its beacon-node fetch. The only change is that every round of a Gloas slot ends 1s (committee) or 2s (aggregator-type) earlier relative to slot start, which tracks the 1s and 2s earlier instance starts. An instance that starts on a block arriving before the new deadline gets a longer round 1 than its start-to-deadline gap, exactly as today.
 - *Message validation.* Round estimation moves with the head start. If one client applied the Gloas head start and another did not, their estimates for the same message would differ by up to one round: 1s against a 2s round for the committee, and exactly 2s, one full round, for aggregator-type roles. The `allowedRoundsInFuture = 1` slack absorbs the committee case and only barely absorbs the aggregator case, with no room for clock drift. A message outside the allowed spread is IGNOREd, not rejected, so a disagreement does not lower peer scores. Its cost is propagation: a node that estimates differently drops, and does not forward, messages its peers consider valid. This is why every implementation MUST select the head start by the duty's slot fork, and why ssv nodes older than v2.5.0, which keep the pre-Gloas head start after the fork, MUST be upgraded before `GLOAS_FORK_EPOCH`.
 - *Slashing.* Unchanged. Earlier round changes do not create a new way to sign two values: an instance still decides at most one value, and the slashing-protection checks before signing are untouched.
 - *Fork boundary.* An instance for the last pre-fork slot can still be running after the fork epoch starts. Because `is_gloas` is evaluated on the duty's slot, it keeps the pre-fork schedule to the end, and both sender and validator agree on it.
