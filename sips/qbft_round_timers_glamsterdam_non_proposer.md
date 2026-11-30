@@ -149,7 +149,14 @@ Conformance cases an implementation SHOULD test: each row above for both forks; 
 
 - No message, signature or domain change.
 - The change activates at `GLOAS_FORK_EPOCH` with the rest of Glamsterdam support. It needs no separate fork: the head start is selected by the duty's slot, so every Gloas-capable operator switches at the same slot. An operator without Gloas support cannot run Gloas duties anyway.
-- ssv already implements this behaviour (`IntervalDuration` in `networkconfig/beacon.go` and `round1HeadStart` in `protocol/v2/qbft/roundtimer/timer.go`, shipped with ePBS support). Anchor MUST match it before the fork. ssv-spec defines only the timeout constants, not the slot-anchored schedule, so it needs no change.
+- Conformance has two parts. Every implementation MUST implement both before `GLOAS_FORK_EPOCH`:
+
+  | Part | Requirement | ssv |
+  | ---- | ----------- | --- |
+  | Timer | `headStart`, `roundExpiry` and the round limits above, selected by the duty's slot fork | ships since [`89364be5e`](https://github.com/ssvlabs/ssv/commit/89364be5e604adb308c5f0a2b0e73c5ba4304893) (v2.5.0) |
+  | Validation | the round-spread rule above, with `estimatedRound` using the same `headStart` | ships since [`89364be5e`](https://github.com/ssvlabs/ssv/commit/89364be5e604adb308c5f0a2b0e73c5ba4304893) (v2.5.0) |
+
+- ssv-spec defines only the timeout constants, not the slot-anchored schedule, so it needs no change.
 
 **Security Considerations**
 
