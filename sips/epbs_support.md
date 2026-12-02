@@ -206,7 +206,11 @@ rather than the bare block.
 - `duty.Slot` is the slot of the duty the operator is running, so that duty can complete;
 - `block.slot == duty.Slot`, the slot the block is signed and slashing-protected under;
 - `block.proposer_index == duty.ValidatorIndex`, whose key signs the block root; a mismatch would otherwise lose the slot at publication instead of changing round;
+- `bid.slot == block.slot`, where `bid = block.body.signed_execution_payload_bid.message`;
+- `bid.parent_block_root == block.parent_root`;
 - `PayloadRoot == 0` iff `block.body.signed_execution_payload_bid.message.builder_index != BUILDER_INDEX_SELF_BUILD`.
+
+Ethereum block processing requires the bid and block to name the same slot and beacon parent. Checking both fields before voting lets the cluster reject a mismatch and try another round. Both checks use only the proposed value and also apply when a justified value is re-proposed. [Bid processing](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/gloas/beacon-chain.md#L2130-L2137), [block header processing](https://github.com/ethereum/consensus-specs/blob/e321975f8295d6872adfeb5d35db5202676739a0/specs/phase0/beacon-chain.md#L2327-L2335).
 
 An honest leader never trips these. Beyond presence, `PayloadRoot` is leader-trusted (see Security Considerations).
 
