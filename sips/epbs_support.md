@@ -119,6 +119,8 @@ The `BNRoleAggregator` duty (handled by the aggregator-committee runner) fetches
 
 The aggregate's SSZ serialization is unchanged by EIP-7688, but its merkleization is not. At Gloas slots, `Attestation` is a four-field `ProgressiveContainer` and `aggregation_bits` is a `ProgressiveBitList`. `AggregateAndProof` remains an ordinary container, but its root commits to the nested progressive `Attestation` root. Both the aggregator-committee path and any retained single-validator aggregation path MUST therefore decode the aggregate as the Gloas type and compute the `AggregateAndProof` signing root under `DOMAIN_AGGREGATE_AND_PROOF` using Gloas merkleization. Treating Gloas bytes as an Electra aggregate produces an obsolete positional root.
 
+At Gloas slots, when a single-validator aggregator QBFT value carries an `AggregateAndProof`, operators MUST reject the value if its `aggregator_index` differs from the duty's validator index.
+
 ### 3. New Duty: Payload Timeliness Committee (PTC) Attestation
 
 Relevant consensus-spec references:
