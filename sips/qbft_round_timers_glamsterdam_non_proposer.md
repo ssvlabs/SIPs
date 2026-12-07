@@ -84,7 +84,7 @@ func headStart(role RunnerRole, slot Slot) time.Duration {
 }
 ```
 
-*Round expiry.* SIP-6 defines only the per-round timeouts; this SIP is the first to specify the slot-anchored schedule.
+*Round expiry.* SIP-6 defines only the per-round timeouts. This SIP supersedes [SIPs#37](https://github.com/ssvlabs/SIPs/pull/37) (Dynamic QBFT Timeout, closed unmerged), which proposed a slot-anchored schedule with `quickTimeoutThreshold = 6`; this SIP pins the schedule as implemented, with threshold 8.
 
 ```go
 var (
@@ -123,7 +123,7 @@ func estimatedRound(role RunnerRole, slot Slot, elapsedInSlot time.Duration) Rou
 - An operator running a slot-anchored instance MUST, on entering round `r`, arm a timer that fires at `slot_start(slot) + roundExpiry(role, slot, r)`. If that instant has already passed, the timer fires immediately. The existing `UponRoundTimeout` behaviour on expiry is unchanged. The expiry instant is computed from the beacon-genesis wall clock when the timer is armed, and the remaining duration is then measured on a monotonic clock, as SIP-102 pins for the proposer, so a wall-clock step does not move a running round's expiry.
 - Round limits are unchanged. Two separate limits apply per role:
   - *Validation cap* `maxRound(role)`, the highest round a message may carry: 12 for committee, aggregator and aggregator-committee; 6 for sync-committee contribution.
-  - *Cutoff* `cutoffRound(role) = min(maxRound(role) + 1, CutoffRound)`, with ssv-spec `CutoffRound = 12`. An instance that reaches its cutoff stops without broadcasting a round change, so the last round it runs is `cutoffRound(role) − 1`: round 11, or round 6 for sync-committee contribution.
+  - *Cutoff* `cutoffRound(role) = min(maxRound(role) + 1, CutoffRound)`, with ssv-spec `CutoffRound = 12`, as set by [Committee Consensus](./committee_consensus.md). This supersedes `CutoffRound = 15` in [Instance Decided Enforcement](./instance_decided_enforcement.md). An instance that reaches its cutoff stops without broadcasting a round change, so the last round it runs is `cutoffRound(role) − 1`: round 11, or round 6 for sync-committee contribution.
 - Message validation MUST check the round of every non-decided consensus message (exactly one signer) for a slot-anchored role. Let `estimated = estimatedRound(role, msg.Height, receivedAt − slot_start(msg.Height))`. The message is accepted only if `max(1, estimated − allowedRoundsInPast) ≤ msg.Round ≤ estimated + allowedRoundsInFuture`, with `allowedRoundsInPast = 2` and `allowedRoundsInFuture = 1` (unchanged). Otherwise it is IGNOREd.
 
 *Expected values (mainnet, 12s slot)*
@@ -155,7 +155,7 @@ Conformance cases an implementation SHOULD test: each row above for both forks; 
   | Part | Requirement | ssv |
   | ---- | ----------- | --- |
   | Timer | `headStart`, `roundExpiry` and the round limits above, selected by the duty's slot fork | ships since [`89364be5e`](https://github.com/ssvlabs/ssv/commit/89364be5e604adb308c5f0a2b0e73c5ba4304893) (v2.5.0) |
-  | Validation | the round-spread rule above, with `estimatedRound` using the same `headStart` | ships since [`89364be5e`](https://github.com/ssvlabs/ssv/commit/89364be5e604adb308c5f0a2b0e73c5ba4304893) (v2.5.0) |
+  | Validation | the round-spread rule above, with `estimatedRound` using the same `headStart`, for pre-Gloas and Gloas duties alike (the duty's slot selects the head start) | ships since [`89364be5e`](https://github.com/ssvlabs/ssv/commit/89364be5e604adb308c5f0a2b0e73c5ba4304893) (v2.5.0) |
 
 - ssv-spec defines only the timeout constants, not the slot-anchored schedule, so it needs no change.
 
@@ -176,4 +176,4 @@ Conformance cases an implementation SHOULD test: each row above for both forks; 
 
 **Open Questions**
 
-- Whether 2s is still the right `quickTimeout` for the committee under a 3s attestation deadline is not settled here. This SIP preserves today's round-1 budget and changes only where it is anchored. Revisiting it needs Gloas-era timing data (block arrival, round-1 duration) that only exists after the fork.
+- Whether the committee head start should be 2s instead of 3s is not settled here. A 2s head start ends round 1 at 4s and gives round 2 the 4s–6s window, 2s before aggregation as before Gloas (this SIP gives 1s). The cost is a shorter round 1 for instances that start at the deadline fallback: about 0.8–0.9s instead of 1.8–1.9s. It is the same schedule as a 3s head start with a 1s round 1; a smaller committee `quickTimeout` buys nothing more (Alternative 2). On pre-Gloas mainnet data ([ssv#2883](https://github.com/ssvlabs/ssv/issues/2883), 111,470 committee duties), a 2s head start would add about 0.3–3 round changes and save about 0.3–1.1 duties from missing the aggregate per 1,000 duties, which is within the error bars. Settling it needs: (1) round-1 duration for late starts only; (2) committee post-consensus and submit time; (3) attestation-data fetch time at the deadline fallback; (4) block arrival time under Gloas; (5) attestation gossip arrival at aggregators.
