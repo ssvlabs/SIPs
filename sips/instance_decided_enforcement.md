@@ -28,10 +28,12 @@ var (
 	quickTimeout          = 2 * time.Second
 	slowTimeout           = 2 * time.Minute 
 	// CutoffRound which round the instance should stop its timer and progress no further 
-	CutoffRound = 15 // stop processing instances after 8*2+120*6 = 14.2 min (~ 2 epochs)
+	CutoffRound = 12 // stop processing instances after 8*2+120*3 = 6.3 min (~ 1 epoch)
 )
 
 ~~~
+
+`CutoffRound` was originally 15 here. It is 12, as set by [Committee Consensus](./committee_consensus.md) and used by ssv-spec (`qbft/timeout.go`).
 
 **QBFT Controller**
 - Remove function CanStartInstance
