@@ -157,7 +157,7 @@ Conformance cases an implementation SHOULD test: each row above for both forks; 
   | Timer | `headStart`, `roundExpiry` and the round limits above, selected by the duty's slot fork | ships since [`89364be5e`](https://github.com/ssvlabs/ssv/commit/89364be5e604adb308c5f0a2b0e73c5ba4304893) (v2.5.0) |
   | Validation | the round-spread rule above, with `estimatedRound` using the same `headStart`, for pre-Gloas and Gloas duties alike (the duty's slot selects the head start) | ships since [`89364be5e`](https://github.com/ssvlabs/ssv/commit/89364be5e604adb308c5f0a2b0e73c5ba4304893) (v2.5.0) |
 
-- ssv-spec defines only the timeout constants, not the slot-anchored schedule. It changes only for the cutoff stop rule: all three round-advance paths stop, without a broadcast or a timer, once the new round reaches `CutoffRound`, as ssv does since v2.5.0 (SPEC_PR_TBD).
+- ssv-spec defines only the timeout constants, not the slot-anchored schedule. It changes to match ssv since v2.5.0 (SPEC_PR_TBD): all three round-advance paths stop, without a broadcast or a timer, once the new round reaches `CutoffRound`; and, below the cutoff, a leader whose justified round is above its current round moves to that round before proposing. The second change is alignment with ssv, not part of this SIP's schedule.
 
 **Security Considerations**
 
