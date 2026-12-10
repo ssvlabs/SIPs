@@ -120,10 +120,10 @@ func estimatedRound(role RunnerRole, slot Slot, elapsedInSlot time.Duration) Rou
 }
 ```
 
-- An operator running a slot-anchored instance MUST, on entering round `r`, arm a timer that fires at `slot_start(slot) + roundExpiry(role, slot, r)`. If that instant has already passed, the timer fires immediately. The existing `UponRoundTimeout` behaviour on expiry is unchanged. The expiry instant is computed from the beacon-genesis wall clock when the timer is armed, and the remaining duration is then measured on a monotonic clock, as SIP-102 pins for the proposer, so a wall-clock step does not move a running round's expiry.
+- An operator running a slot-anchored instance MUST, on entering round `r`, arm a timer that fires at `slot_start(slot) + roundExpiry(role, slot, r)`. If that instant has already passed, the timer fires immediately. Below the cutoff, the existing `UponRoundTimeout` behaviour on expiry is unchanged; at the cutoff, the stop rule below applies. The expiry instant is computed from the beacon-genesis wall clock when the timer is armed, and the remaining duration is then measured on a monotonic clock, as SIP-102 pins for the proposer, so a wall-clock step does not move a running round's expiry.
 - Round limits are unchanged. Two separate limits apply per role:
   - *Validation cap* `maxRound(role)`, the highest round a message may carry: 12 for committee, aggregator and aggregator-committee; 6 for sync-committee contribution.
-  - *Cutoff* `cutoffRound(role) = min(maxRound(role) + 1, CutoffRound)`, with ssv-spec `CutoffRound = 12`, as set by [Committee Consensus](./committee_consensus.md). This supersedes `CutoffRound = 15` in [Instance Decided Enforcement](./instance_decided_enforcement.md). An instance that reaches its cutoff stops without broadcasting a round change, so the last round it runs is `cutoffRound(role) − 1`: round 11, or round 6 for sync-committee contribution.
+  - *Cutoff* `cutoffRound(role) = min(maxRound(role) + 1, CutoffRound)`, with ssv-spec `CutoffRound = 12`, as set by [Committee Consensus](./committee_consensus.md). When any round advance sets an instance's round to `cutoffRound(role)` or higher, the instance stops: it MUST NOT broadcast a round change or a proposal and MUST NOT arm a round timer. This covers all three advance paths: a round timeout, the f+1 partial-quorum round change, and the leader's jump to a quorum-justified round before proposing. The last round it runs is therefore `cutoffRound(role) − 1`: round 11, or round 6 for sync-committee contribution. This supersedes two points of [Instance Decided Enforcement](./instance_decided_enforcement.md) (open for discussion, never accepted): its `CutoffRound = 15`, and its `UponRoundTimeout` broadcast of a round change into the cutoff round.
 - Message validation MUST check the round of every non-decided consensus message (exactly one signer) for a slot-anchored role. Let `estimated = estimatedRound(role, msg.Height, receivedAt − slot_start(msg.Height))`. The message is accepted only if `max(1, estimated − allowedRoundsInPast) ≤ msg.Round ≤ estimated + allowedRoundsInFuture`, with `allowedRoundsInPast = 2` and `allowedRoundsInFuture = 1` (unchanged). Otherwise it is IGNOREd.
 
 *Expected values (mainnet, 12s slot)*
@@ -157,7 +157,7 @@ Conformance cases an implementation SHOULD test: each row above for both forks; 
   | Timer | `headStart`, `roundExpiry` and the round limits above, selected by the duty's slot fork | ships since [`89364be5e`](https://github.com/ssvlabs/ssv/commit/89364be5e604adb308c5f0a2b0e73c5ba4304893) (v2.5.0) |
   | Validation | the round-spread rule above, with `estimatedRound` using the same `headStart`, for pre-Gloas and Gloas duties alike (the duty's slot selects the head start) | ships since [`89364be5e`](https://github.com/ssvlabs/ssv/commit/89364be5e604adb308c5f0a2b0e73c5ba4304893) (v2.5.0) |
 
-- ssv-spec defines only the timeout constants, not the slot-anchored schedule, so it needs no change.
+- ssv-spec defines only the timeout constants, not the slot-anchored schedule. It changes only for the cutoff stop rule: all three round-advance paths stop, without a broadcast or a timer, once the new round reaches `CutoffRound`, as ssv does since v2.5.0 (SPEC_PR_TBD).
 
 **Security Considerations**
 
