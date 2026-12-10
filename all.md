@@ -19,4 +19,5 @@
 | [15](./sips/network_topics_minhash.md)                    | Network Topics MinHash                                 | networking | spec-merged         | 2024-03-06 |
 | [16](./sips/epoch_aware_round_robin_proposer.md)          | Epoch-Aware Round-Robin Proposer                       | core       | spec-merged         | 2025-12-13 |
 | [17](./sips/aggregator_committee_consensus.md)            | Aggregator Committee Duties                            | core       | spec-merged         | 2025-05-12 |
+| [TBD](./sips/qbft_round_timeouts_glamsterdam.md)         | QBFT Round Timeouts for Glamsterdam                    | core       | draft               | 2026-09-06 |
 | [TBD](./sips/qbft_round_timers_glamsterdam_non_proposer.md) | Non-Proposer QBFT Round Timers for Glamsterdam         | core       | draft               | 2026-10-25 |
