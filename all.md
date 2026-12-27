@@ -20,3 +20,6 @@
 | [16](./sips/epoch_aware_round_robin_proposer.md)          | Epoch-Aware Round-Robin Proposer                       | core       | spec-merged         | 2025-12-13 |
 | [17](./sips/aggregator_committee_consensus.md)            | Aggregator Committee Duties                            | core       | spec-merged         | 2025-05-12 |
 | [TBD](./sips/qbft_round_timeouts_glamsterdam.md)         | QBFT Round Timeouts for Glamsterdam                    | core       | draft               | 2026-09-06 |
+| [TBD](./sips/pq_threshold_profile.md)                     | PQ Threshold Scheme Profile                            | core       | draft               | 2026-12-26 |
+| [TBD](./sips/pq_dealer_keygen.md)                         | PQ Dealer Key Generation                               | core       | draft               | 2026-12-26 |
+| [TBD](./sips/pq_share_formats.md)                         | PQ Share and Helper Table Formats                      | core       | draft               | 2026-12-26 |
