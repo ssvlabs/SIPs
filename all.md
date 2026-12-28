@@ -23,3 +23,4 @@
 | [TBD](./sips/pq_threshold_profile.md)                     | PQ Threshold Scheme Profile                            | core       | draft               | 2026-12-26 |
 | [TBD](./sips/pq_dealer_keygen.md)                         | PQ Dealer Key Generation                               | core       | draft               | 2026-12-26 |
 | [TBD](./sips/pq_share_formats.md)                         | PQ Share and Helper Table Formats                      | core       | draft               | 2026-12-26 |
+| [TBD](./sips/pq_registration.md)                         | PQ Validator Registration                              | core       | draft               | 2026-12-28 |
