@@ -1,6 +1,6 @@
 | Author | Title | Category | Status | Dependency SIP | Date |
 |--------|-------|----------|--------|----------------|------|
-| Gal Rogozinski ([@GalRogozinski](https://github.com/GalRogozinski)) | PQ Share and Helper Table Formats | Core | draft | [PQ Threshold Scheme Profile](./pq_threshold_profile.md), Operator PQ Encryption Keys (not yet written) | 2026-12-26 |
+| Gal Rogozinski ([@GalRogozinski](https://github.com/GalRogozinski)) | PQ Share and Helper Table Formats | Core | draft | [PQ Threshold Scheme Profile](./pq_threshold_profile.md), [Operator PQ Encryption Keys](./pq_operator_encryption_keys.md) | 2026-12-26 |
 
 **Summary**
 
@@ -10,7 +10,7 @@
 
 - **Exact bytes.** Two implementations must write identical tables from the same deal and read each other's shares. Both files are SSZ, which every consensus-client team already implements.
 - **Self-checking table.** Anyone can check a helper table against the validator's PQ public key without a secret, so the table can be fetched from any source.
-- **Encryption left open, on purpose.** Operators hold only RSA keys today, and a share encrypted under RSA can be recorded now and read by a quantum computer later. The share envelope is therefore defined over an abstract key-encapsulation mechanism (KEM), to be fixed by a separate SIP on operator post-quantum encryption keys. That SIP blocks this one from leaving draft.
+- **The KEM is another SIP's.** Operators hold only RSA keys today, and a share encrypted under RSA can be recorded now and read by a quantum computer later. The share envelope is therefore defined over a key-encapsulation mechanism (KEM) named by `kem_id`. The [Operator PQ Encryption Keys SIP](./pq_operator_encryption_keys.md) defines the KEMs and how operators publish their keys.
 
 The helper table and the share bundle are in one SIP because they are produced together and each refers to the other through `table_hash`.
 
@@ -84,26 +84,29 @@ A node MUST refuse a bundle unless all of these hold:
 *Envelope.* A share bundle is encrypted to one operator as:
 
 ```python
+MAX_KEM_CIPHERTEXT = 2**16
+
 class ShareEnvelope(Container):
-    kem_id: uint16                     # fixed by the Operator PQ Encryption Keys SIP
+    kem_id: uint16                     # Operator PQ Encryption Keys SIP, KEM registry
     operator_id: uint64
+    key_id: Bytes32                    # key ID of the operator's encryption key
     pubkey: Bytes40                    # the bundle's, in clear
     table_hash: Bytes32                # the bundle's, in clear
-    kem_ciphertext: ByteList[4096]
+    kem_ciphertext: ByteList[MAX_KEM_CIPHERTEXT]
     nonce: Bytes12
     ciphertext: ByteList[32768]        # AES-256-GCM output, tag included
 ```
 
-To encrypt `bundle` to operator `o` with encryption public key `pk_o`:
+To encrypt `bundle` to operator `o` with its current encryption key `ek_o` (Operator PQ Encryption Keys SIP), of KEM `kem_id` and key ID `key_id`:
 
-1. `(ss, kem_ciphertext) = KEM.Encaps(pk_o)`;
-2. `key = HKDF-SHA256(ikm = ss, salt = "", info = "ssv-pq-share-v0" ‖ BE_8(o) ‖ BE_2(kem_id) ‖ pubkey, length = 32)`;
+1. `(ss, kem_ciphertext) = KEM.Encaps(ek_o)`, for the KEM of `kem_id`;
+2. `key = HKDF-SHA256(ikm = ss, salt = "", info = "ssv-pq-share-v0" ‖ BE_8(o) ‖ BE_2(kem_id) ‖ key_id ‖ pubkey, length = 32)`;
 3. `nonce` is 12 random bytes;
 4. `ciphertext = AES-256-GCM(key, nonce, plaintext = serialize(bundle), aad = BE_8(o) ‖ pubkey ‖ table_hash)`.
 
 `pubkey` and `table_hash` are the bundle's, and are also written in clear in the envelope, so it can be decrypted from its own fields.
 
-Decryption reverses this. It MUST refuse the envelope if the tag fails, if `operator_id` is not the node's own, or if the decrypted bundle's `pubkey` and `table_hash` differ from the envelope's. AES-256 is chosen for its quantum margin, as in ERC-8519. How envelopes reach operators (on chain or off) is the registration SIP's.
+Decryption reverses this. It MUST refuse the envelope if `kem_id` is not a KEM it implements, if `key_id` names none of its own keys, if the tag fails, if `operator_id` is not the node's own, or if the decrypted bundle's `pubkey` and `table_hash` differ from the envelope's. AES-256 is chosen for its quantum margin, as in ERC-8519. How envelopes reach operators (on chain or off) is the registration SIP's.
 
 *Helper table.*
 
@@ -157,7 +160,7 @@ After these checks every `top` value is bound to the public key. The node keeps 
 
 **Security Considerations**
 
-- **Harvest now, decrypt later.** A share bundle encrypted under RSA or any elliptic-curve scheme can be stored by anyone who sees it and read once a quantum computer exists. Shares are delivered before Izar and outlive it, so this matters even before then. The KEM MUST be post-quantum; the choice is the Operator PQ Encryption Keys SIP's. The team prefers schemes with less mathematical structure, which points at hash-based or code-based KEMs over structured lattices. Until that SIP exists this one cannot leave draft.
+- **Harvest now, decrypt later.** A share bundle encrypted under RSA or any elliptic-curve scheme can be stored by anyone who sees it and read once a quantum computer exists. Shares are delivered before Izar and outlive it, so this matters even before then. The KEM MUST be post-quantum. The [Operator PQ Encryption Keys SIP](./pq_operator_encryption_keys.md) chooses it and gives the reasons.
 - **The table is public.** It holds masked values, chain tops and commitments. Fewer than `t` operators cannot unmask any value. The table reveals which leaves the cluster can sign at; that is not secret, since signatures reveal their leaf.
 - **Table substitution.** A node that signs with a table not bound to its share could reveal chain values for the wrong key, or check them against the wrong `top`. `table_hash` in the share and in the AAD prevents that.
 - **Envelope binding.** The AAD binds the ciphertext to the operator, the public key and the table, so an envelope cannot be replayed to another operator or swapped between validators.

@@ -27,7 +27,7 @@ Terms, `F`, addresses, chain values, helper data, the tree and the randomizer ru
 | Master seed: 32 bytes | drawn by the dealer from a cryptographically secure random source, or read from the staker's master keystore (formats SIP). It MUST be uniformly random: never derived from a password, a mnemonic or any other low-entropy source, because step 1 uses it directly as an HKDF pseudorandom key (RFC 5869, Section 3.3) |
 | `chain_id` | the network |
 | Validator label (formats SIP): for a validator that migrates through EIP-8483, its 48-byte BLS public key; for a validator created after Izar, a 48-byte random salt | the staker gives the BLS public key. The dealer draws a new salt, or, on a rerun, reads it from the deal record |
-| Cluster: sorted operator IDs, threshold, each operator's encryption public key | SSV network |
+| Cluster: sorted operator IDs, threshold, each operator's current encryption key ([Operator PQ Encryption Keys](./pq_operator_encryption_keys.md)) | SSV network |
 | Dealt leaf ranges: 1 to 16 disjoint ranges `[first, last]` | the staker, from the signing SIP's leaf layout |
 
 The dealer MUST refuse a cluster whose `(n, t)` is not one of the profile's four shapes or that repeats an operator ID, and MUST refuse leaf ranges that are not canonical (formats SIP).
