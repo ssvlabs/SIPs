@@ -130,17 +130,6 @@ These checks bind the share to the public key. They cannot show that the masked 
 
 An operator MUST key its leaf records by `(pubkey, leaf)`.
 
-*Open question: per-seed commitments.* Today a share's seeds are checked only for count and non-zero values, and the helper table is bound to `table_hash`, not to the seeds. A dealer could give two co-holders of one term different seeds, and nothing shows it until a signature fails. Proposed fix: the helper table carries a commitment to every term seed and every pair key (`Trunc20(Keccak256(tag("ssv-prawns-v0-seed-commit") ‖ ctx ‖ BE_4(T) ‖ k_T))`, and likewise for pair keys), and each operator MUST check its own seeds against them on receipt. Co-holders then know they hold the same seed. Cost, at 20 bytes each, once per key:
-
-| Shape | Term seeds + pair keys | Size |
-|-------|-----------------------:|-----:|
-| 3-of-4 | 6 + 6 | 240 B |
-| 5-of-7 | 35 + 21 | 1,120 B |
-| 7-of-10 | 210 + 45 | 5,100 B |
-| 9-of-13 | 1,287 + 78 | 27,300 B |
-
-This checks the shares, not the masked values `m`. Not decided.
-
 *Open question: owner binding.* `DealContext` names no SSV owner and no nonce, and the EIP-8483 proof of possession does not cover the SSV owner. Nothing therefore stops someone from copying a pending SSV registration of the key and submitting it from another account. Under BLS, the share signature over `owner:nonce` closed this, and every node could check it. Putting the owner in the envelope's clear fields and its associated data does not close it. Associated data authenticates a clear field only to a node that can decrypt. A copier who rewrites the clear owner field to their own address passes every node outside the cluster, while the cluster's operators fail to decrypt and refuse, so the verdicts split. A verdict shared by all nodes needs a check that every node can run. Two options, not decided:
 
 - *Option 1: a proof of possession for the owner.* The validator's PQ key signs the owner's address, as the BLS share signature does today. The EIP-8483 message names no SSV owner, so this signature cannot use the registration leaf without signing two messages at one leaf. It needs its own reserved leaf, outside every `leaf_ranges` entry. Each SSV registration grows by 2,264 bytes, checked off chain by every node or on chain by a call to the verifier. Only a holder of every seed can make it, so the dealer signs it during the deal. If the message also carried a nonce, each re-registration would need a new leaf and a holder of every seed, which an erased master seed rules out. A message with the owner only avoids that.
@@ -175,7 +164,7 @@ Both options leave two questions for the registration SIP. First, for a validato
 | C | one for BLS key, none for salt (one with EIP-8394) | both | public (2, 3) or private (4) | a test-message domain tag | the staker deals one more leaf |
 | D | none | both | none before the first duty | nothing | none |
 
-All tests share one limit: they exercise one leaf, the chain positions its codeword uses, and only the `t` operators that take part. Each leaf has its own masked values. A test catches a broken dealer, not a dealer that corrupts chosen leaves or one operator's share. Cheaper partial checks exist without a test: the dealer's self-check (step 6) and per-seed commitments (open question above). Both check shares, not masked values.
+All tests share one limit: they exercise one leaf, the chain positions its codeword uses, and only the `t` operators that take part. Each leaf has its own masked values. A test catches a broken dealer, not a dealer that corrupts chosen leaves or one operator's share. A cheaper partial check exists without a test: the dealer's self-check (step 6). It checks shares, not masked values. Per-seed commitments were considered and left out (*Alternatives Considered*).
 
 No default is needed for this SIP to be implementable: B, C and D leave the dealer as specified, and only A changes it.
 
@@ -190,3 +179,16 @@ No default is needed for this SIP to be implementable: B, C and D leave the deal
 - **Undealt leaves.** They have no chain values and sit under surrogates. No one can sign there: not the operators, and not a holder of the master seed either, since the public root does not commit to any key at those leaves.
 - **Bad tables.** The operators' table checks catch a table that does not match `pubkey`. They do not catch bad masks; see *Operator checks on receipt*.
 - **Slashing.** Unchanged in kind from BLS: the cluster signs only what its agreement decides, and each operator's leaf record stops it signing twice at one leaf. The new failure mode, two messages at one leaf, is covered in the profile.
+
+**Alternatives Considered** (non-normative)
+
+*Per-seed commitments.* An operator checks its seeds only for count and non-zero values, and the helper table is bound to `table_hash`, not to the seeds. A dealer could give two co-holders of one term different seeds. The helper table could carry a commitment to every term seed and every pair key (`Trunc20(Keccak256(tag("ssv-prawns-v0-seed-commit") ‖ ctx ‖ BE_4(T) ‖ k_T))`, and likewise for pair keys), and each operator would check its own seeds against them on receipt, so co-holders would know they hold the same seed. Cost, at 20 bytes each, once per key:
+
+| Shape | Term seeds + pair keys | Size |
+|-------|-----------------------:|-----:|
+| 3-of-4 | 6 + 6 | 240 B |
+| 5-of-7 | 35 + 21 | 1,120 B |
+| 7-of-10 | 210 + 45 | 5,100 B |
+| 9-of-13 | 1,287 + 78 | 27,300 B |
+
+Left out. Without the check, a mismatch between co-holders' seeds shows only when shares are opened during signing, and then the faulty party cannot be pinpointed. The profile already forbids lowering any peer's score for a failing share (profile, *Requirements on later SIPs*, item 5), so no operator is punished either way. The dealer is the staker's own tool, so a dealer that hands out inconsistent seeds mostly harms the staker's own validator. The check would also cover shares only, not the masked values `m`.
