@@ -75,7 +75,7 @@ A `ValidatorAdded` event with a 40-byte key bumps the owner's nonce exactly as a
 *Fetching links.* The links in a registration are chosen by whoever registered the validator, which can be anyone. A node fetches only for registrations that name its own operator and that passed the public checks, and it MUST:
 
 - fetch only schemes it supports, and refuse a link, or a redirect, that resolves to a private, loopback or link-local address;
-- stop a download at its size bound, known before the fetch: the SSZ maximum of `EnvelopeSet` for envelopes, and for a table the size the formats SIP gives for the number of dealt leaves, which the operator knows once its bundle is decrypted;
+- stop a download at its size bound, known before the fetch: the SSZ maximum of `EnvelopeSet` for envelopes, and for a table the exact file size the formats SIP gives (*Table file*), which the operator knows once its bundle is decrypted;
 - give up after a timeout, and retry later rather than block event processing.
 
 A node SHOULD fetch through a separate component or proxy, so that the host of a link does not learn the node's address.

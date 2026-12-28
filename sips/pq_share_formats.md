@@ -126,11 +126,20 @@ class HelperTable(Container):
 
 `table_hash = hash_tree_root(HelperTable)`. A node can thus prove one `LeafRecord` to a peer with an SSZ Merkle proof instead of shipping the table. The record of leaf `e` is at list position `k`, its position among the dealt leaves counted across the ranges in order. The registration leaf has a record like any other dealt leaf.
 
+*Table file.* The published table file is `serialize(HelperTable)`, with no header, wrapper or compression. A transport may compress it in transit, but the file it delivers is these bytes. For `n` operators, `r` leaf ranges and `L` dealt leaves, the file is exactly
+
+```
+131 + 8·n + 8·r + 4,820·L bytes
+```
+
+48 bytes are the table's fixed part (two 4-byte offsets and `pubkey`). `83 + 8·n + 8·r` bytes are the `DealContext`: 70 fixed bytes, 13 bytes of `profile`, then the operator IDs and the ranges. The rest is one `LeafRecord` per dealt leaf. An operator knows `n`, `r` and `L` from its decrypted bundle, so it knows the size before fetching, and MUST stop reading a file that runs past it. One range of `2^18` leaves in a 9-of-13 cluster gives 1,263,534,323 bytes.
+
 *Table checks.* A node MUST run these before signing with a table, and MUST refuse the table if any fails:
 
-1. `hash_tree_root` of the table equals the share's `table_hash`, and the table's `context` and `pubkey` equal the share's;
-2. `leaves` has exactly one record per dealt leaf;
-3. the tree built from the records' `top` values, with surrogates as the profile defines, has root `pubkey[20:40]`, under the public parameter `pubkey[0:20]`.
+1. the file has exactly the size above, decodes as `HelperTable`, and re-encoding the decoded table gives the same bytes;
+2. `hash_tree_root` of the table equals the share's `table_hash`, and the table's `context` and `pubkey` equal the share's;
+3. `leaves` has exactly one record per dealt leaf;
+4. the tree built from the records' `top` values, with surrogates as the profile defines, has root `pubkey[20:40]`, under the public parameter `pubkey[0:20]`.
 
 After these checks every `top` value is bound to the public key. The node keeps the tree levels it computed, or recomputes them, to read authentication paths.
 
