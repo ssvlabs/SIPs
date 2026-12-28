@@ -48,6 +48,7 @@ class PQRegistration(Container):
     pubkey: Bytes40                                  # P ‖ root
     vrf_root: Bytes40
     table_hash: Bytes32
+    withdrawal_credentials: Bytes32                  # 40-byte key: those of its deposit; migrating: zero
     envelope_hashes: List[Bytes32, MAX_OPERATORS]    # hash_tree_root(ShareEnvelope), in operatorIds order
     envelopes: List[ShareEnvelope, MAX_OPERATORS]    # any subset, possibly empty
     table_uris: List[ByteList[256], MAX_TABLE_URIS]
@@ -62,7 +63,7 @@ class PQEnvelopes(Container):
 
 *Node processing: public checks.* Every node runs these on every event, using only the event and its own registry. A failure makes the event *malformed*: the node ignores it, as it ignores a malformed BLS event today. Because every node has the same inputs, every node reaches the same verdict.
 
-1. **Decoding.** The type byte is known, the SSZ decodes, and re-encoding gives the same bytes. `len(envelope_hashes) == len(operatorIds)`.
+1. **Decoding.** The type byte is known, the SSZ decodes, and re-encoding gives the same bytes. `len(envelope_hashes) == len(operatorIds)`. For a migrating validator, `withdrawal_credentials` is all zero.
 2. **The validator.** For `ValidatorAdded` with a 40-byte key: `pubkey` equals the event's public key. For a `PQ_DATA_REGISTRATION` in `ValidatorPQDataAdded`: the event's public key is a BLS validator in the node's registry whose owner is the event's owner and whose operators are the event's operators. If that validator already has a PQ registration, the new one replaces it, but only if the event's block is before the Izar fork epoch; after it, the event is malformed. The current PQ registration of a BLS validator is therefore its latest one in chain order. For `PQ_DATA_ENVELOPES`: a PQ registration with this `pubkey` is current, and the event's public key, owner and operators are those of its validator.
 3. **Key binding.** This check ties `pubkey` to the registrant, so that nobody can register a key that is not theirs.
    - Migrating validator: `key_binding` is the `signature` of the validator's EIP-8483 registration (dealer SIP, step 5 and *Outputs*). It must be a valid leanXMSS signature by `pubkey`, under the pinned verifier, of the EIP-8483 proof-of-possession message for the node's `chain_id`, the event's BLS public key and `pubkey`. Only a holder of the key's seeds can make it, and it names one BLS key. It is the signature the staker submits to Ethereum anyway, so it costs no extra leaf, and signing it twice is not leaf reuse.
@@ -72,7 +73,7 @@ class PQEnvelopes(Container):
 
 A `ValidatorAdded` event with a 40-byte key bumps the owner's nonce exactly as a BLS one does today, malformed or not, so the nonce stays the count of the owner's `ValidatorAdded` events that BLS tooling expects. `ValidatorPQDataAdded` does not bump it.
 
-*Node processing: the Ethereum match.* Every node computes it from finalized beacon state, so every node agrees. It passes when the validator's PQ key on Ethereum equals `pubkey` and its VRF root equals `vrf_root`. For a migrating validator that is the EIP-8483 registration of the validator's index (`pq_data`); for a validator created after Izar, the validator with that key, created by a deposit. Publishing `vrf_root` in the registration is what lets non-members compute it. Until it passes the validator stays registered, and no node makes a PQ signature with the key (dealer SIP, *Signing rule*).
+*Node processing: the Ethereum match.* Every node computes it from finalized beacon state, so every node agrees. It passes when the validator's PQ key on Ethereum equals `pubkey` and its VRF root equals `vrf_root`. For a migrating validator that is the EIP-8483 registration of the validator's index (`pq_data`); for a validator created after Izar, the validator with that key, created by a deposit. For a 40-byte key it also requires the validator's `execution_address` to equal the last 20 bytes of the registration's `withdrawal_credentials`. Publishing `vrf_root` and `withdrawal_credentials` in the registration is what lets non-members compute the match. The execution-address comparison recovers nothing: it tells the staker, before any top-up, that someone else's deposit created the validator (*Order of registrations*), and no operator signs for it. It is stable: at the pinned consensus-specs, a validator's `execution_address` is set once, when the first deposit creates it, and no Izar operation changes it (`bls_to_execution_changes` is removed). Until it passes the validator stays registered, and no node makes a PQ signature with the key (dealer SIP, *Signing rule*).
 
 *Node processing: member checks.* An operator in `operatorIds` also runs the dealer SIP's acceptance checks and setup (*Operator checks on receipt*) on its own envelope once it has arrived. The bundle's `vrf_root` MUST equal the registration's. It fetches the helper table from any of `table_uris` or any other source, checked against `table_hash`. A refused share, a missing envelope, or a failed setup leaves the validator in the operator's registry without a usable PQ share (profile item 3). This differs on purpose from BLS today, where only the node of an operator whose share fails to decrypt skips the registration.
 
@@ -80,7 +81,14 @@ A `ValidatorAdded` event with a 40-byte key bumps the owner's nonce exactly as a
 
 *Removal and exit.* `ValidatorRemoved` removes the validator and its PQ registration from the registry. The PQ key stays in the one-key record, and operators keep their leaf records for it (dealer SIP: records are keyed by `(pubkey, leaf)`). `ValidatorExited` for a 40-byte key asks the cluster for a voluntary exit signed with the PQ key, under the signing SIP. For a migrating validator before Izar, the BLS key signs the exit as today.
 
-*Order of registrations.* A migrating validator may register on SSV and on Ethereum in either order. On Ethereum, EIP-8483 accepts a registration only from the validator's withdrawal address. On SSV, check 3 accepts the key only with a proof of possession naming the validator's own BLS key. So a PQ key published early, on either side, can be registered by no one else. A validator created after Izar has no such protection: its deposit carries no signature by the new key, and whoever deposits first for a key sets its withdrawal credentials (dealer SIP, *Validators created after Izar*). The staker SHOULD register it on SSV only after the deposit has been processed, so that the SSV registration does not publish the key while the deposit can still be front-run. If EIP-8394 ships in a form that signs the withdrawal credentials, the order no longer matters.
+*Order of registrations.* A migrating validator may register on SSV and on Ethereum in either order. On Ethereum, EIP-8483 accepts a registration only from the validator's withdrawal address. On SSV, check 3 accepts the key only with a proof of possession naming the validator's own BLS key. So a PQ key published early, on either side, can be registered by no one else.
+
+A validator created after Izar has no such protection: its deposit carries no signature by the new key, and whoever deposits first for a key sets its execution address (dealer SIP, *Validators created after Izar*). The staker SHOULD register it on SSV only after the deposit has been processed on the beacon chain with the expected execution address. Otherwise the SSV registration publishes the key while the deposit can still be front-run. A tool that submits the SSV registration of a 40-byte key SHOULD check this on the beacon chain first and stop if it fails. This is a SHOULD and not a MUST because the order stops mattering once the deposit is protected some other way (below).
+
+No contract or node rule can enforce the order in a way that protects the staker. A rejected registration has already published the key, in the mempool or on chain. A rejection would only catch honest mistakes, which a wallet that simulates the transaction already catches (open question E). Two leaks lie outside every SSV rule:
+
+- The staker's own deposit shows `pubkey` and `vrf_root` in the public mempool, where anyone can copy them into a deposit of their own with other withdrawal credentials. This is a gap of Ethereum's at the pinned specification. A deposit submitted privately to a block builder narrows it, and EIP-8394, if it ships in a form that signs the withdrawal credentials, closes it.
+- The operators learn the key from the registration. With the order above, the key is public by then anyway.
 
 *Activation.* Node behavior changes at an SSV fork. Before it, nodes treat `ValidatorAdded` with a 40-byte key as malformed, as current nodes do, and ignore `ValidatorPQDataAdded`. The contract change SHOULD be deployed no earlier than the fork, so that no event is read differently by upgraded and other nodes.
 
@@ -123,7 +131,14 @@ Cost: one or two new storage slots per PQ validator (20,000 gas each), plus the 
 
 *D. Reshare.* A later SIP may let a key move to a new operator set without a new key, as ssv-dkg does for BLS. Check 4 rejects that. A reshare SIP would need its own event that moves the key's record to the new operator set. It would also need a stated assumption about the old operators: their shares still cover every leaf, and old and new committees signing different messages at one leaf enables forgery (profile item 2). Under BLS reshare, old shares also stay valid, but the worst outcome there is slashing.
 
-*E. Order with Ethereum.* See *Order of registrations*. Whether nodes should refuse a post-Izar registration until the deposit has been processed, instead of only recommending the order to the staker, is open.
+*E. Order with Ethereum.* *Order of registrations* keeps the order a SHOULD. A stronger option: the contract accepts a 40-byte registration only with a Merkle proof, against a beacon block root it reads through EIP-4788, that a validator with this key exists. Security considerations:
+
+- Every node gets the same verdict, since the contract decides.
+- It adds contract code and per-registration gas for the proof.
+- The proof layout follows the beacon state, which changes with Ethereum forks: at Izar the `Validator` record becomes a `ProgressiveContainer`. The contract would need an upgrade at each fork that moves it. The exact layout at Izar was not checked for this SIP.
+- It protects against mistakes only. A rejected registration has already published the key.
+
+A node-side version of the rule, refusing a registration whose validator is not yet in finalized state, is worse. Nodes read beacon state at their own pace, so one event could be malformed on some nodes and accepted on others.
 
 *F. Left to the fork-transition SIP.* How the contract record and node storage of a migrating validator move from its BLS key to its PQ key at Izar (profile item 8). The contract keeps the BLS key, and remove and exit keep naming it. When a migrating validator's BLS shares are deleted. That a validator given a derived key at Izar is treated as exited. What a validator whose Ethereum match never passed becomes at Izar.
 
