@@ -21,3 +21,4 @@
 | [17](./sips/aggregator_committee_consensus.md)            | Aggregator Committee Duties                            | core       | spec-merged         | 2025-05-12 |
 | [TBD](./sips/epbs_support.md)                            | ePBS (EIP-7732) Support                                | core       | draft               | 2026-04-18 |
 | [TBD](./sips/qbft_round_timeouts_glamsterdam.md)         | QBFT Round Timeouts for Glamsterdam                    | core       | draft               | 2026-09-06 |
+| [TBD](./sips/qbft_round_timers_glamsterdam_non_proposer.md) | Non-Proposer QBFT Round Timers for Glamsterdam         | core       | draft               | 2026-10-25 |
