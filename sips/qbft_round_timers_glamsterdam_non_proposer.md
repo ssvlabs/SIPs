@@ -1,6 +1,6 @@
 | Author | Title | Category | Status | Dependency SIP | Date |
 | ------ | ----- | -------- | ------ | -------------- | ---- |
-| Gal Rogozinski ([@GalRogozinski](https://github.com/GalRogozinski)) | Non-Proposer QBFT Round Timers for Glamsterdam | Core | draft | [SIP-6](./constant_qbft_timeout.md), ePBS Support ([#94](https://github.com/ssvlabs/SIPs/pull/94)), [SIP-17](./aggregator_committee_consensus.md) (only for aggregator-committee) | 2026-10-25 |
+| Gal Rogozinski ([@GalRogozinski](https://github.com/GalRogozinski)) | Non-Proposer QBFT Round Timers for Glamsterdam | Core | draft | [SIP-6](./constant_qbft_timeout.md), [ePBS Support](./epbs_support.md), [SIP-17](./aggregator_committee_consensus.md) (only for aggregator-committee) | 2026-10-25 |
 
 **Summary**
 
